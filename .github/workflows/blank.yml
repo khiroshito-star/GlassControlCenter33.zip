@@ -40,7 +40,13 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ steps.loc.outputs.dir }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon -q --console=plain > build.log 2>&1
+          code=$?
+          echo "===== ERRORS ====="
+          grep -E "^e: |What went wrong|Execution failed|error:" -A4 build.log | head -60
+          exit $code
 
       - name: Upload compiler reports on failure
         if: failure()
