@@ -1,0 +1,65 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Locate project
+        id: loc
+        run: |
+          if [ -f settings.gradle.kts ]; then
+            echo "dir=." >> $GITHUB_OUTPUT
+          else
+            Z=""
+            [ -f GlassControlCenter33.zip ] && Z=GlassControlCenter33.zip
+            [ -z "$Z" ] && Z=$(ls *.zip 2>/dev/null | head -n1)
+            [ -z "$Z" ] && { echo "No zip found"; exit 1; }
+            rm -rf _src && mkdir _src
+            unzip -q "$Z" -d _src
+            S=$(find _src -name settings.gradle.kts | head -n1)
+            echo "dir=$(dirname "$S")" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build debug APK
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload compiler reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: ${{ steps.loc.outputs.dir }}/app/build/reports
+
+      - name: Collect APK
+        run: cp "${{ steps.loc.outputs.dir }}"/app/build/outputs/apk/debug/*.apk GlassControlCenter.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassControlCenter
+          path: GlassControlCenter.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest APK
+          files: GlassControlCenter.apk
